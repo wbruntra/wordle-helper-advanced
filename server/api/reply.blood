@@ -1,0 +1,28 @@
+/// Building responses, and the errors a handler can end with.
+namespace server.api
+
+/// A request that gets an error reply.
+pub struct Refusal { pub status: u16, pub message: str }
+
+pub fn refuse(status: u16, message: str) -> server.api.Refusal {
+    server.api.Refusal { status, message: message.clone() }
+}
+
+pub fn json_reply<T: std.Json>(status: u16, value: T) -> http.Response {
+    http.Response.json(status, value)
+}
+
+pub fn error_reply(status: u16, message: str) -> http.Response {
+    server.api.json_reply(status, server.api.ApiError { error: message.clone() })
+}
+
+/// The API is public and uses no credentials, so any origin may call it.
+pub fn with_cors(move response: http.Response) -> http.Response {
+    http.Response.with_added_header(move response, "Access-Control-Allow-Origin", "*")
+}
+
+pub fn preflight_reply() -> http.Response {
+    let response = http.Response.empty(204)
+    response = http.Response.with_added_header(move response, "Access-Control-Allow-Methods", "GET,HEAD,PUT,PATCH,POST,DELETE")
+    http.Response.with_added_header(move response, "Access-Control-Allow-Headers", "Content-Type")
+}

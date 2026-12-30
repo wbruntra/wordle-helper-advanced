@@ -1,0 +1,56 @@
+/// Routing, request decoding and mapping failures to replies.
+namespace server.api
+
+const ANSWERS: u32 = 1
+const BEST_GUESS: u32 = 2
+const AUTO_PLAY: u32 = 3
+const HEALTH: u32 = 4
+
+pub layer server.api.App(
+    words: Vec<server.wordle.Word>,
+): http.App needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/api/answers", ANSWERS)?
+        b.add(.Post, "/api/best-guess", BEST_GUESS)?
+        b.add(.Post, "/api/auto-play", AUTO_PLAY)?
+        b.add(.Get, "/api/health", HEALTH)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if req.method() is .Options { return server.api.with_cors(server.api.preflight_reply()) }
+        if http.unmatched_response(req) is .Some(answer) { return server.api.with_cors(answer) }
+
+        let response = try {
+            match req.route_id {
+                ANSWERS => server.api.answers(req.query())?,
+                BEST_GUESS => server.api.best_guess(server.api.body<server.api.BestGuessRequest>(req)?, words)?,
+                AUTO_PLAY => server.api.auto_play(server.api.body<server.api.AutoPlayRequest>(req)?, words)?,
+                _ => server.api.health(),
+            }
+        } catch {
+            server.api.Refusal { status, message } => server.api.error_reply(status, message),
+            server.solver.NoCandidates { .. } => server.api.error_reply(422, "No known word fits the opening result"),
+            _ => {
+                std.sys.Stdio.eprintln("Database error on route ${req.route_id}")
+                server.api.error_reply(500, "Internal server error")
+            }
+        }
+        server.api.with_cors(move response)
+    }
+}
+
+priv fn body<T: std.Json>(req: http.Request) -> T fails { server.api.Refusal } {
+    try {
+        std.json.decode_bytes<T>(req.body_bytes())?
+    } catch {
+        std.json.Bad { .. } => fail server.api.refuse(400, "The request body is not the expected JSON"),
+    }
+}
+
+priv fn health() -> http.Response needs { std.sys.Clock } {
+    server.api.json_reply(200, server.api.HealthResponse {
+        status: "ok",
+        timestamp: std.time.format_rfc3339(std.sys.Clock.wall()),
+        version: "1.0.0",
+    })
+}

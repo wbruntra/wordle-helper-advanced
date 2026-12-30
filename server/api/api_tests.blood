@@ -1,0 +1,24 @@
+namespace server.api
+
+test "bad input and unknown routes get error statuses" {
+    let words: Vec<server.wordle.Word> = []
+    provide {
+        std.sys.Clock.Fixed,
+        std.sys.Random.Fixed,
+        std.sys.Stdio.Null,
+        sql.sqlite.Memory,
+        server.api.App(words),
+        http.Call.Loopback,
+    } {
+        assert http.call(.Get, "/api/health").status == 200
+        assert http.call(.Get, "/api/answers?limit=101").status == 400
+        assert http.call(.Post, "/api/best-guess").status == 400
+        assert http.call(.Get, "/api/nothing").status == 404
+        assert http.call(.Options, "/api/best-guess").status == 204
+    }
+}
+
+test "the limit parameter defaults to ten" {
+    assert server.api.parse_limit(b"")? == 10
+    assert server.api.parse_limit(b"a=1&limit=3")? == 3
+}

@@ -1,0 +1,30 @@
+namespace server.store
+
+const SCHEMA: str = "CREATE TABLE answer_history (date TEXT, word TEXT); CREATE TABLE second_guess_cache (id INTEGER PRIMARY KEY AUTOINCREMENT, initial_guess TEXT, evaluation_key TEXT, filtered_answers_count INTEGER, max_bins INTEGER, best_distribution REAL, best_word TEXT, best_word_bins INTEGER, best_word_distribution REAL, UNIQUE (initial_guess, evaluation_key));"
+
+test "answers come newest first, uppercased" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(SCHEMA)?
+        sql.exec_script("INSERT INTO answer_history VALUES ('2026-01-01', 'crane'), ('2026-01-02', 'SLATE')")?
+        let answers = server.store.recent_answers(5)?
+        assert answers.len() == 2
+        assert answers[0].word == "SLATE" && answers[1].word == "CRANE"
+    }
+}
+
+test "a cached guess can be read back and replaced" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(SCHEMA)?
+        assert server.store.cached_guess("CRATE", "-----")?.is_none()
+        let entry = server.store.CachedGuess {
+            filtered_answers_count: 9,
+            best_word: "SOUND",
+            best_word_bins: 7,
+            best_word_distribution: 0.25,
+        }
+        server.store.cache_guess("CRATE", "-----", entry)?
+        server.store.cache_guess("CRATE", "-----", entry)?
+        let .Some(found) = server.store.cached_guess("CRATE", "-----")? else { fail sql.Error.NotFound }
+        assert found.best_word == "SOUND" && found.best_word_distribution == 0.25
+    }
+}

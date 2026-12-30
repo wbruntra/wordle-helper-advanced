@@ -1,0 +1,28 @@
+namespace server.solver
+
+fn words(texts: [str]) -> Vec<server.wordle.Word> {
+    [server.wordle.parse_word(t) ?? server.wordle.Word { letters: [0u8; 5] } for t in texts]
+}
+
+test "a word that separates every answer wins outright" {
+    let all = words(["BATCH", "CATCH", "HATCH", "MATCH", "CHAMB"])
+    let choice = server.solver.best_of_all(all[0..4], all)
+    assert choice.bins == 4
+    assert choice.word.text() == "CHAMB"
+}
+
+test "variance measures how uneven the bins are" {
+    assert server.solver.variance([2, 2]) == 0.0
+    assert server.solver.variance([3, 1]) == 1.0
+}
+
+test "an answer outside the word list ends the game unsolved" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.Stdio.Null, sql.sqlite.Memory } {
+        sql.exec_script("CREATE TABLE second_guess_cache (initial_guess TEXT, evaluation_key TEXT, filtered_answers_count INTEGER, max_bins INTEGER, best_distribution REAL, best_word TEXT, best_word_bins INTEGER, best_word_distribution REAL);")?
+        let all = words(["BATCH", "CATCH", "HATCH", "MATCH"])
+        let answer = server.wordle.parse_word("PATCH") ?? all[0]
+        let game = server.solver.auto_play(answer, all[0], all)?
+        assert !game.solved
+        assert game.steps.len() <= server.solver.MAX_GUESSES
+    }
+}

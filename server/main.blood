@@ -1,0 +1,19 @@
+/// Wiring only: read the config, provide the live services, serve.
+namespace server
+
+pub fn main() fails { std.sys.IoError, sql.Error, http.RouteConflict, server.wordle.BadWordList } {
+    provide {
+        std.sys.Host,
+        std.tasks.PoolTasks,
+    } {
+        let config = server.config.from_env()
+        let words = server.wordle.load_words(config.words_path)?
+        std.sys.Stdio.eprintln("wordle-helper API on http://127.0.0.1:${config.port}")
+        provide {
+            sql.sqlite.Open(config.db_path, .{}),
+            server.api.App(words),
+        } {
+            http.serve(config.port)?
+        }
+    }
+}

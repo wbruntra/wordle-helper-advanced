@@ -1,0 +1,22 @@
+/// The word list, read from the same JSON file the client bundles.
+namespace server.wordle
+
+pub struct BadWordList { pub detail: str }
+
+pub fn load_words(path: str) -> Vec<server.wordle.Word> needs { std.sys.Fs } fails { std.sys.IoError, server.wordle.BadWordList } {
+    let entries: Vec<str> = try {
+        std.json.decode<Vec<str>>(std.sys.Fs.read_text(path)?)?
+    } catch {
+        std.Malformed { .. } => fail server.wordle.BadWordList { detail: "$path is not UTF-8" },
+        std.json.Bad { .. } => fail server.wordle.BadWordList { detail: "$path is not a JSON array of strings" },
+        _ => ?,
+    }
+    let words: Vec<server.wordle.Word> = []
+    for entry in entries {
+        let .Some(word) = server.wordle.parse_word(entry) else {
+            fail server.wordle.BadWordList { detail: "$path has a non-word: $entry" }
+        }
+        words.push(word)
+    }
+    words
+}

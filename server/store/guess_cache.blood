@@ -1,0 +1,33 @@
+/// The `second_guess_cache` table: the best second guess per opening result.
+namespace server.store
+
+@derive(sql.Row)
+pub struct CachedGuess {
+    pub filtered_answers_count: i64,
+    pub best_word: str,
+    pub best_word_bins: i64,
+    pub best_word_distribution: f64,
+}
+
+pub fn cached_guess(initial: str, key: str) -> Option<server.store.CachedGuess> needs { sql.Db } fails { sql.Error } {
+    sql.query_opt<server.store.CachedGuess>(
+        "SELECT filtered_answers_count, best_word, best_word_bins, best_word_distribution FROM second_guess_cache WHERE initial_guess = ? AND evaluation_key = ?",
+        [sql.text(initial), sql.text(key)],
+    )?
+}
+
+pub fn cache_guess(initial: str, key: str, entry: server.store.CachedGuess) needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec(
+        "INSERT OR REPLACE INTO second_guess_cache (initial_guess, evaluation_key, filtered_answers_count, max_bins, best_distribution, best_word, best_word_bins, best_word_distribution) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            sql.text(initial),
+            sql.text(key),
+            sql.int(entry.filtered_answers_count),
+            sql.int(entry.best_word_bins),
+            sql.real(entry.best_word_distribution),
+            sql.text(entry.best_word),
+            sql.int(entry.best_word_bins),
+            sql.real(entry.best_word_distribution),
+        ],
+    )?
+}

@@ -1,0 +1,85 @@
+/// The second guess: looked up in the database cache, or computed and cached.
+namespace server.solver
+
+/// The solver has nothing to suggest: no known word matches the first result.
+@derive(Copy)
+pub struct NoCandidates {}
+
+pub fn second_guess(
+    first: server.wordle.Guess,
+    all_words: [server.wordle.Word],
+) -> server.solver.Choice needs { sql.Db, std.sys.Stdio } fails { sql.Error, server.solver.NoCandidates } {
+    let initial = first.word.text()
+    let key = server.wordle.key_of(first.pattern)
+
+    if server.store.cached_guess(initial, key)? is .Some(entry) {
+        return server.solver.from_entry(entry, "cached")?
+    }
+
+    let entry = server.solver.compute_entry(first, all_words)?
+    // A failed write only costs a recomputation next time.
+    server.store.cache_guess(initial, key, entry) catch {
+        _ => std.sys.Stdio.eprintln("Could not cache the second guess for $initial $key")
+    }
+    server.solver.from_entry(entry, "calculated")?
+}
+
+priv fn from_entry(entry: server.store.CachedGuess, source: str) -> server.solver.Choice fails { server.solver.NoCandidates } {
+    if entry.filtered_answers_count == 0 { fail server.solver.NoCandidates {} }
+    let .Some(word) = server.wordle.parse_word(entry.best_word) else { fail server.solver.NoCandidates {} }
+    let bins = std.num.max(entry.best_word_bins, 0).to_u64()
+    let reason = if entry.filtered_answers_count == 1 {
+        "Only one possible answer remains"
+    } else if entry.best_word_distribution == 0.0 && entry.best_word_bins == entry.filtered_answers_count {
+        "PERFECT SEPARATION: Each of $bins remaining words has its own bin"
+    } else {
+        "Maximizes bins ($bins) with lowest distribution variance (${std.text.fmt_f64_fixed(entry.best_word_distribution, 2)})"
+    }
+    server.solver.Choice { word, bins, reason: "$reason ($source)" }
+}
+
+/// The word that best splits the answers left after `first`: a perfect
+/// separation if there is one, else most bins, then lowest variance. Words that
+/// could be the answer are tried before the rest.
+pub fn compute_entry(
+    first: server.wordle.Guess,
+    all_words: [server.wordle.Word],
+) -> server.store.CachedGuess fails { server.solver.NoCandidates } {
+    let answers = server.wordle.filter_by_guess(all_words, first)
+    if answers.len() == 0 { fail server.solver.NoCandidates {} }
+    let count = answers.len()
+
+    let best = answers[0]
+    let most: u64 = 0
+    let lowest: f64 = 0.0
+    if count == 1 {
+        most = 1
+    } else {
+        let found = false
+        for list in [answers.view_of(), all_words] {
+            if found { break }
+            for candidate in list {
+                let split = server.solver.split(candidate, answers, .ByFirstSeen)
+                let bins = split.sizes.len()
+                if bins == count {
+                    best = candidate
+                    most = bins
+                    lowest = 0.0
+                    found = true
+                    break
+                }
+                if bins > most || (bins == most && split.variance < lowest) {
+                    best = candidate
+                    most = bins
+                    lowest = split.variance
+                }
+            }
+        }
+    }
+    server.store.CachedGuess {
+        filtered_answers_count: count.to_i64(),
+        best_word: best.text(),
+        best_word_bins: most.to_i64(),
+        best_word_distribution: lowest,
+    }
+}

@@ -1,0 +1,80 @@
+/// Choosing a guess from the answers still possible. The second guess has its
+/// own cached strategy in `second_guess.blood`.
+namespace server.solver
+
+pub struct Choice {
+    pub word: server.wordle.Word,
+    pub bins: u64,
+    pub reason: str,
+}
+
+/// Choose guess number `number` (any but the second).
+pub fn choose(remaining: [server.wordle.Word], number: u64, all_words: [server.wordle.Word]) -> server.solver.Choice requires remaining.len() > 0 {
+    if server.solver.forced(remaining) is .Some(choice) { return choice }
+    if number == 4 || number == 5 {
+        return server.solver.best_of_all(remaining, all_words)
+    }
+    server.solver.best_of_remaining(remaining)
+}
+
+/// With one or two words left there is nothing to weigh up.
+pub fn forced(remaining: [server.wordle.Word]) -> Option<server.solver.Choice> {
+    if remaining.len() == 1 {
+        return .Some(server.solver.Choice { word: remaining[0], bins: 1, reason: "Only one word left" })
+    }
+    if remaining.len() == 2 {
+        return .Some(server.solver.Choice { word: remaining[0], bins: 2, reason: "Two words left - any guess will solve" })
+    }
+    .None
+}
+
+/// The first remaining word that creates the most bins.
+pub fn best_of_remaining(remaining: [server.wordle.Word]) -> server.solver.Choice requires remaining.len() > 0 {
+    let best = remaining[0]
+    let most: u64 = 0
+    for candidate in remaining {
+        let bins = server.solver.split(candidate, remaining, .BySize).sizes.len()
+        if bins > most {
+            most = bins
+            best = candidate
+        }
+    }
+    server.solver.Choice {
+        word: best,
+        bins: most,
+        reason: "Creates $most bins from ${remaining.len()} remaining words",
+    }
+}
+
+/// Search every word (remaining ones first) for the most bins, breaking ties
+/// by the lowest variance; stops at the first perfect separation.
+pub fn best_of_all(remaining: [server.wordle.Word], all_words: [server.wordle.Word]) -> server.solver.Choice requires remaining.len() > 0 {
+    let best = remaining[0]
+    let most: u64 = 0
+    let lowest: f64 = 0.0
+    let tried = Set.new<server.wordle.Word>()
+    for list in [remaining, all_words] {
+        for candidate in list {
+            if !tried.insert(candidate) { continue }
+            let split = server.solver.split(candidate, remaining, .BySize)
+            let bins = split.sizes.len()
+            if bins == remaining.len() {
+                return server.solver.Choice {
+                    word: candidate,
+                    bins,
+                    reason: "PERFECT SEPARATION: Each of $bins remaining words has its own bin",
+                }
+            }
+            if bins > most || (bins == most && split.variance < lowest) {
+                most = bins
+                lowest = split.variance
+                best = candidate
+            }
+        }
+    }
+    server.solver.Choice {
+        word: best,
+        bins: most,
+        reason: "Maximizes bins ($most) with optimal distribution variance (${std.text.fmt_f64_fixed(lowest, 2)})",
+    }
+}

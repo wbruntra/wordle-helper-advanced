@@ -1,0 +1,83 @@
+/// `/api/answers`, `/api/best-guess` and `/api/auto-play`.
+namespace server.api
+
+pub fn answers(query: [u8]) -> http.Response needs { sql.Db } fails { server.api.Refusal, sql.Error } {
+    let limit = server.api.parse_limit(query)?
+    server.api.json_reply(200, server.api.AnswersResponse { answers: server.store.recent_answers(limit)? })
+}
+
+/// `limit` from the query string: 1 to 100, 10 when absent.
+pub fn parse_limit(query: [u8]) -> u64 fails { server.api.Refusal } {
+    let text = std.text.from_utf8_lossy(query)
+    for pair in text.split("&") {
+        if !pair.starts_with("limit=") { continue }
+        let limit = std.num.parse_u64(pair[6..pair.len()]) ?? 0
+        if limit < 1 || limit > 100 { fail server.api.refuse(400, "limit must be a whole number from 1 to 100") }
+        return limit
+    }
+    10
+}
+
+pub fn best_guess(
+    request: server.api.BestGuessRequest,
+    words: [server.wordle.Word],
+) -> http.Response needs { sql.Db, std.sys.Stdio } fails { server.api.Refusal, sql.Error, server.solver.NoCandidates } {
+    if request.history.len() > 5 { fail server.api.refuse(400, "history can hold at most 5 guesses") }
+    let history: Vec<server.wordle.Guess> = []
+    for entry in request.history {
+        let word = server.api.require_word(entry.word, "history.word")?
+        let .Some(pattern) = server.wordle.parse_key(entry.key) else {
+            fail server.api.refuse(400, "history.key must be 5 characters")
+        }
+        history.push(server.wordle.Guess { word, pattern })
+    }
+
+    let remaining = server.wordle.apply_guesses(words, history)
+    if remaining.len() == 0 { fail server.api.refuse(422, "No matching words for the given history") }
+
+    let number = history.len() + 1
+    let choice = if number == 2 {
+        server.solver.forced(remaining) ?? server.solver.second_guess(history[0], words)?
+    } else {
+        server.solver.choose(remaining, number, words)
+    }
+    server.api.json_reply(200, server.api.BestGuessResponse {
+        bestGuess: choice.word.text(),
+        remainingCount: remaining.len(),
+        bins: choice.bins,
+        reason: choice.reason.clone(),
+    })
+}
+
+pub fn auto_play(
+    request: server.api.AutoPlayRequest,
+    words: [server.wordle.Word],
+) -> http.Response needs { sql.Db, std.sys.Stdio } fails { server.api.Refusal, sql.Error, server.solver.NoCandidates } {
+    let answer = server.api.require_word(request.answer, "answer")?
+    let requested = if request.startingWord is .Some(text) { text.clone() } else { "CRATE" }
+    let opening = server.api.require_word(requested, "startingWord")?
+    server.api.json_reply(200, server.api.game_response(server.solver.auto_play(answer, opening, words)?))
+}
+
+priv fn game_response(game: server.solver.Game) -> server.api.AutoPlayResponse {
+    let steps: Vec<server.api.AutoPlayStep> = []
+    for step in game.steps {
+        steps.push(server.api.AutoPlayStep {
+            guessNumber: steps.len() + 1,
+            guess: step.guess.word.text(),
+            evaluation: server.wordle.key_of(step.guess.pattern),
+            bins: step.bins,
+            strategy: step.strategy.clone(),
+            remainingWordsPreGuess: step.remaining_before,
+            remainingWordsPostGuess: step.remaining_after,
+        })
+    }
+    server.api.AutoPlayResponse { solved: game.solved, totalGuesses: steps.len(), steps }
+}
+
+priv fn require_word(text: str, field: str) -> server.wordle.Word fails { server.api.Refusal } {
+    let .Some(word) = server.wordle.parse_word(text) else {
+        fail server.api.refuse(400, "$field must be a 5-letter word")
+    }
+    word
+}

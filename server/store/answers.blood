@@ -1,0 +1,16 @@
+/// Past puzzle answers (written daily by `update-wordle-answers.ts`).
+namespace server.store
+
+@derive(sql.Row, std.Json)
+pub struct PuzzleAnswer {
+    pub date: str,
+    pub word: str,
+}
+
+/// Newest first.
+pub fn recent_answers(limit: u64) -> Vec<server.store.PuzzleAnswer> needs { sql.Db } fails { sql.Error } {
+    sql.query_as<server.store.PuzzleAnswer>(
+        "SELECT date, upper(word) AS word FROM answer_history ORDER BY date DESC LIMIT ?",
+        [sql.int(limit.to_i64())],
+    )?
+}

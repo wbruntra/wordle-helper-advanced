@@ -1,0 +1,21 @@
+/// Settings, all from the environment.
+namespace server.config
+
+pub struct Config {
+    pub port: u16,
+    pub db_path: str,
+    pub words_path: str,
+}
+
+pub fn from_env() -> server.config.Config needs { std.sys.Env } {
+    let port = std.num.parse_u64(server.config.var_or("PORT", "3001")) ?? 3001
+    server.config.Config {
+        port: std.num.min(port, 65535).to_u16(),
+        db_path: server.config.var_or("DB_PATH", "../wordle.sqlite3"),
+        words_path: server.config.var_or("WORDS_PATH", "../shared/src/likely-words.json"),
+    }
+}
+
+priv fn var_or(name: str, fallback: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(name) ?? fallback.clone()
+}

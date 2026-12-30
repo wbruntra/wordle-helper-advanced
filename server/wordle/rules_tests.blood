@@ -1,0 +1,27 @@
+namespace server.wordle
+
+fn word(text: str) -> server.wordle.Word { server.wordle.parse_word(text) ?? server.wordle.Word { letters: [0u8; 5] } }
+
+fn colours(guess: str, answer: str) -> str {
+    server.wordle.key_of(server.wordle.pattern(word(guess), word(answer)))
+}
+
+test "a repeated letter is only coloured as often as the answer has it" {
+    assert colours("SPEED", "ABIDE") == "--Y-Y"
+    assert colours("EERIE", "THEME") == "Y---G"
+    assert colours("LLAMA", "HELLO") == "YY---"
+    assert colours("CRANE", "CRANE") == "GGGGG"
+}
+
+test "words are five letters in any case" {
+    assert word("crane").text() == "CRANE"
+    assert server.wordle.parse_word("cran").is_none()
+    assert server.wordle.parse_word(" crane").is_none()
+    assert server.wordle.parse_word("cr4ne").is_none()
+}
+
+test "keys round-trip and unknown marks count as grey" {
+    assert server.wordle.parse_key("ggggg") == .Some(server.wordle.SOLVED)
+    assert server.wordle.key_of(server.wordle.parse_key("Gy?x-") ?? 0u8) == "GY---"
+    assert server.wordle.parse_key("GG").is_none()
+}

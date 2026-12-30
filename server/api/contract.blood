@@ -1,0 +1,48 @@
+/// JSON request and response shapes. `shared/src/api.ts` is the contract the
+/// client is written against; field names here must match it.
+namespace server.api
+
+@derive(std.Json)
+pub struct AnswersResponse { answers: Vec<server.store.PuzzleAnswer> }
+
+@derive(std.Json)
+pub struct GuessBody { word: str, key: str }
+
+@derive(std.Json)
+pub struct BestGuessRequest { history: Vec<server.api.GuessBody> }
+
+@derive(std.Json)
+pub struct BestGuessResponse {
+    bestGuess: str,
+    remainingCount: u64,
+    bins: u64,
+    reason: str,
+}
+
+@derive(std.Json)
+pub struct AutoPlayRequest { answer: str, startingWord: Option<str> }
+
+@derive(std.Json)
+pub struct AutoPlayStep {
+    guessNumber: u64,
+    guess: str,
+    evaluation: str,
+    @std.Json(omit_empty)
+    bins: Option<u64>,
+    strategy: str,
+    remainingWordsPreGuess: u64,
+    remainingWordsPostGuess: u64,
+}
+
+@derive(std.Json)
+pub struct AutoPlayResponse {
+    solved: bool,
+    totalGuesses: u64,
+    steps: Vec<server.api.AutoPlayStep>,
+}
+
+@derive(std.Json)
+pub struct HealthResponse { status: str, timestamp: str, version: str }
+
+@derive(std.Json)
+pub struct ApiError { error: str }

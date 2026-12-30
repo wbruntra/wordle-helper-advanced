@@ -1,0 +1,106 @@
+/// Core Wordle mechanics. Mirrors `shared/src/wordle.ts`, which the client uses.
+namespace server.wordle
+
+pub const WORD_LEN: u64 = 5
+/// Distinct colour patterns: 3 colours for each of 5 letters.
+pub const PATTERN_COUNT: u64 = 243
+/// The pattern of a solved word (`GGGGG`).
+pub const SOLVED: u8 = 242
+
+/// Five uppercase ASCII letters.
+@derive(Copy, Eq, Hash)
+pub struct Word { pub letters: [u8; 5] }
+
+/// `.None` unless `text` is five ASCII letters, in any case.
+pub fn parse_word(text: str) -> Option<server.wordle.Word> {
+    if text.len() != WORD_LEN { return .None }
+    let letters = [0u8; 5]
+    for i in 0..WORD_LEN {
+        let c = text.byte(i)
+        if c >= 'a' && c <= 'z' {
+            letters[i] = c - 32u8
+        } else if c >= 'A' && c <= 'Z' {
+            letters[i] = c
+        } else {
+            return .None
+        }
+    }
+    .Some(server.wordle.Word { letters })
+}
+
+pub fn Word.text(w: Word) -> str {
+    let out = ""
+    for c in w.letters { out.push_byte(c & 127u8) }
+    out
+}
+
+/// The colours `guess` receives against `answer`, as a base-3 number with one
+/// digit per letter (`-` = 0, `Y` = 1, `G` = 2, first letter least significant).
+pub fn pattern(guess: server.wordle.Word, answer: server.wordle.Word) -> u8 {
+    let unmatched = [0u8; 26]
+    let marks = [0u8; 5]
+    for i in 0..WORD_LEN {
+        if guess.letters[i] == answer.letters[i] {
+            marks[i] = 2u8
+        } else {
+            unmatched[(answer.letters[i] - 'A').to_u64()] += 1u8
+        }
+    }
+    for i in 0..WORD_LEN {
+        let letter = (guess.letters[i] - 'A').to_u64()
+        if marks[i] != 2u8 && unmatched[letter] > 0u8 {
+            marks[i] = 1u8
+            unmatched[letter] -= 1u8
+        }
+    }
+    marks[0] + marks[1] * 3u8 + marks[2] * 9u8 + marks[3] * 27u8 + marks[4] * 81u8
+}
+
+/// The `G`/`Y`/`-` key for a pattern.
+pub fn key_of(p: u8) -> str {
+    let out = ""
+    let rest = p
+    for _ in 0..WORD_LEN {
+        let digit = rest % 3u8
+        out.push_byte(if digit == 2u8 { 'G' } else if digit == 1u8 { 'Y' } else { '-' })
+        rest = rest / 3u8
+    }
+    out
+}
+
+/// Parse a five-character key. Anything that isn't G or Y counts as grey;
+/// `.None` when the length is wrong.
+pub fn parse_key(text: str) -> Option<u8> {
+    if text.len() != WORD_LEN { return .None }
+    let total = 0u8
+    let place = 1u8
+    for i in 0..WORD_LEN {
+        let c = text.byte(i)
+        if c == 'G' || c == 'g' {
+            total += 2u8 * place
+        } else if c == 'Y' || c == 'y' {
+            total += place
+        }
+        if i + 1 < WORD_LEN { place *= 3u8 }
+    }
+    .Some(total)
+}
+
+/// A played guess and the pattern it received.
+@derive(Copy)
+pub struct Guess { pub word: server.wordle.Word, pub pattern: u8 }
+
+/// Words that would have produced `guess.pattern` for `guess.word`.
+pub fn filter_by_guess(words: [server.wordle.Word], guess: server.wordle.Guess) -> Vec<server.wordle.Word> {
+    [w for w in words if server.wordle.pattern(guess.word, w) == guess.pattern]
+}
+
+/// Narrow `words` down by every guess in turn.
+pub fn apply_guesses(words: [server.wordle.Word], guesses: [server.wordle.Guess]) -> Vec<server.wordle.Word> {
+    let remaining = words.to_vec()
+    for guess in guesses {
+        remaining = server.wordle.filter_by_guess(remaining, guess)
+        if remaining.len() <= 1 { break }
+    }
+    remaining
+}

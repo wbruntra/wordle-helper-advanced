@@ -1,0 +1,48 @@
+/// How a guess splits the possible answers into groups ("bins") by colour pattern.
+namespace server.solver
+
+/// Bin sizes plus the figures the strategies rank guesses by.
+pub struct Split {
+    pub sizes: Vec<u64>,
+    pub variance: f64,
+}
+
+/// The order bin sizes are listed in. It matters: the variance is a float sum,
+/// and ties between guesses are decided on its exact value.
+@derive(Copy)
+pub enum BinOrder {
+    /// Largest bin first.
+    BySize,
+    /// The order in which the answers first produce each pattern.
+    ByFirstSeen,
+}
+
+pub fn split(guess: server.wordle.Word, answers: [server.wordle.Word], order: server.solver.BinOrder) -> server.solver.Split {
+    let counts = [0u32; 243]
+    let seen: Vec<u8> = Vec.with_capacity<u8>(server.wordle.PATTERN_COUNT)
+    for answer in answers {
+        let p = server.wordle.pattern(guess, answer)
+        if counts[p.to_u64()] == 0u32 { seen.push(p) }
+        counts[p.to_u64()] += 1u32
+    }
+    let sizes: Vec<u64> = [counts[p.to_u64()].to_u64() for p in seen]
+    if order is .BySize {
+        sizes.sort()
+        sizes.reverse()
+    }
+    let variance = server.solver.variance(sizes)
+    server.solver.Split { sizes, variance }
+}
+
+pub fn variance(sizes: [u64]) -> f64 {
+    if sizes.len() == 0 { return 0.0 }
+    let total: u64 = 0
+    for size in sizes { total += size }
+    let mean = total.to_f64() / sizes.len().to_f64()
+    let sum = 0.0
+    for size in sizes {
+        let d = size.to_f64() - mean
+        sum += d * d
+    }
+    sum / sizes.len().to_f64()
+}

@@ -1,0 +1,59 @@
+/// Let the solver play a puzzle from start to finish.
+namespace server.solver
+
+pub const MAX_GUESSES: u64 = 6
+
+pub struct Step {
+    pub guess: server.wordle.Guess,
+    /// Unknown for the opening word, which is given rather than chosen.
+    pub bins: Option<u64>,
+    pub strategy: str,
+    pub remaining_before: u64,
+    pub remaining_after: u64,
+}
+
+pub struct Game {
+    pub solved: bool,
+    pub steps: Vec<server.solver.Step>,
+}
+
+pub fn auto_play(
+    answer: server.wordle.Word,
+    opening: server.wordle.Word,
+    all_words: [server.wordle.Word],
+) -> server.solver.Game needs { sql.Db, std.sys.Stdio } fails { sql.Error, server.solver.NoCandidates } {
+    let remaining = all_words.to_vec()
+    let steps: Vec<server.solver.Step> = []
+    let word = opening
+    let bins: Option<u64> = .None
+    let strategy = "Starting word"
+    let solved = false
+
+    while true {
+        let guess = server.wordle.Guess { word, pattern: server.wordle.pattern(word, answer) }
+        let before = remaining.len()
+        solved = guess.pattern == server.wordle.SOLVED
+        remaining = server.wordle.filter_by_guess(remaining, guess)
+        steps.push(server.solver.Step {
+            guess,
+            bins,
+            strategy: strategy.clone(),
+            remaining_before: before,
+            remaining_after: if solved { 1 } else { remaining.len() },
+        })
+        if solved || steps.len() == MAX_GUESSES { break }
+
+        let number = steps.len() + 1
+        let choice = if number == 2 {
+            server.solver.forced(remaining) ?? server.solver.second_guess(guess, all_words)?
+        } else {
+            // The answer isn't in the word list, so nothing is left to try.
+            if remaining.len() == 0 { break }
+            server.solver.choose(remaining, number, all_words)
+        }
+        word = choice.word
+        bins = .Some(choice.bins)
+        strategy = choice.reason.clone()
+    }
+    server.solver.Game { solved, steps }
+}
