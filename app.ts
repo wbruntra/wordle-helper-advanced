@@ -25,7 +25,6 @@ app.use((req: ExtendedRequest, res: Response, next: NextFunction) => {
 })
 
 app.use('/', require('./routes/api').default)
-app.use('/', require('./routes/screenshot').default)
 
 // Health check endpoint
 app.get('/api/health', (req: Request, res: Response) => {

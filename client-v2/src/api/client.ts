@@ -9,10 +9,6 @@ import type {
   BestGuessRequest,
   BestGuessResponse,
   Guess,
-  InterpretGuessesRequest,
-  InterpretGuessesResponse,
-  PresignedUrlRequest,
-  PresignedUrlResponse,
   RecentAnswersResponse,
 } from '@wordle/shared'
 
@@ -41,15 +37,4 @@ export const api = {
 
   autoPlay: (answer: string, startingWord?: string) =>
     post<AutoPlayResponse>('/auto-play', { answer, startingWord } satisfies AutoPlayRequest),
-
-  presignedUrl: (file: { name: string; type: string }) =>
-    post<PresignedUrlResponse>('/get-presigned-url', {
-      fileName: file.name,
-      fileType: file.type,
-    } satisfies PresignedUrlRequest),
-
-  interpretGuesses: (fileUrl: string) =>
-    post<InterpretGuessesResponse>('/interpret-guesses', {
-      fileUrl,
-    } satisfies InterpretGuessesRequest),
 }

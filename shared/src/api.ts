@@ -48,19 +48,3 @@ export interface AutoPlayResponse {
   totalGuesses: number
   steps: AutoPlayStep[]
 }
-
-/** POST /api/get-presigned-url — where to upload a screenshot. */
-export interface PresignedUrlRequest {
-  fileName: string
-  fileType: string
-}
-export interface PresignedUrlResponse {
-  presignedUrl: string
-  fileUrl: string
-}
-
-/** POST /api/interpret-guesses — read the guesses out of an uploaded screenshot. */
-export interface InterpretGuessesRequest {
-  fileUrl: string
-}
-export type InterpretGuessesResponse = Guess[]

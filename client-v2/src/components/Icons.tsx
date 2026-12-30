@@ -23,13 +23,6 @@ export const BackIcon = () => (
     <path d="M15 6l-6 6 6 6" />
   </svg>
 )
-export const ImageIcon = () => (
-  <svg {...base}>
-    <rect x="3" y="5" width="18" height="14" rx="2" />
-    <circle cx="9" cy="11" r="1.5" />
-    <path d="M21 16l-5-5-8 8" />
-  </svg>
-)
 export const ForwardIcon = () => (
   <svg {...base}>
     <path d="M9 6l6 6-6 6" />

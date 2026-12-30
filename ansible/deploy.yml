@@ -7,7 +7,6 @@
     # pm2 is a global bun install. ~/.local/bin/pm2 is a wrapper that runs it
     # under the bun runtime (pm2's own shebang needs node, which is gone).
     pm2_bin_dir: '/home/{{ ansible_user }}/.local/bin:/home/{{ ansible_user }}/.bun/bin'
-    secrets_bundle: '{{ playbook_dir }}/files/{{ deployment }}/secrets.js'
 
   tasks:
     - name: 1. Update repository
@@ -19,24 +18,13 @@
       register: git_result
       tags: [git]
 
-    - name: 2. Copy secrets.js from the local secrets bundle, if present
-      # The server's secrets.js is the source of truth until
-      # files/<profile>/secrets.js exists locally; without it this step
-      # leaves the server's file alone.
-      copy:
-        src: '{{ secrets_bundle }}'
-        dest: '{{ project_root }}/secrets.js'
-        mode: '0600'
-      when: lookup('ansible.builtin.fileglob', secrets_bundle) | length > 0
-      tags: [secrets]
-
-    - name: '3. Install dependencies (one bun workspace: server, shared, client-v2)'
+    - name: '2. Install dependencies (one bun workspace: server, shared, client-v2)'
       command: bun install --frozen-lockfile
       args:
         chdir: '{{ project_root }}'
       tags: [deps]
 
-    - name: 4. Back up and migrate the database
+    - name: 3. Back up and migrate the database
       block:
         - name: Ensure backup directory exists
           file:
@@ -67,11 +55,20 @@
           changed_when: "'Already up to date' not in migrate_result.stdout"
       tags: [migrate, db]
 
-    - name: 5. Build frontend
+    - name: 4. Build frontend
       command: bun run build:client
       args:
         chdir: '{{ project_root }}'
       tags: [build, frontend]
+
+    - name: 5. Build backend (Blood; the compiler version is pinned in server/package.blood)
+      command: blood build --release server.main -o wordle-server
+      args:
+        chdir: '{{ project_root }}/server'
+      environment:
+        PATH: '/home/{{ ansible_user }}/.blood/bin:{{ ansible_env.PATH }}'
+        BLOOD_TOOLCHAIN_AUTO: '1'
+      tags: [build, backend]
 
     - name: 6. Restart the app (pm2)
       environment:

@@ -17,10 +17,6 @@ export const removeLastCustomGuess = () => {
   customGuesses.value = customGuesses.value.slice(0, -1)
 }
 
-export const replaceCustomGuesses = (next: Guess[]) => {
-  customGuesses.value = next.map(clean)
-}
-
 export const clearCustomGuesses = () => {
   customGuesses.value = []
 }

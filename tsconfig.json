@@ -30,7 +30,6 @@
     "paths": {
       "@/*": ["./*"],
       "@config": ["./config.js"],
-      "@secrets": ["./secrets.js"],
       "@db_connection": ["./db_connect.js"]
     }
   },

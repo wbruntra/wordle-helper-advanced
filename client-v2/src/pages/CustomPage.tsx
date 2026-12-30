@@ -1,8 +1,6 @@
-import { useState } from 'preact/hooks'
 import { GameScreen } from '../components/GameScreen'
-import { BackIcon, ImageIcon } from '../components/Icons'
-import { ScreenshotDialog } from '../components/ScreenshotDialog'
-import { clearCustomGuesses, customGuesses, replaceCustomGuesses } from '../state/custom'
+import { BackIcon } from '../components/Icons'
+import { clearCustomGuesses, customGuesses } from '../state/custom'
 import {
   customBackspace,
   customKey,
@@ -16,7 +14,6 @@ import { href } from '../state/router'
 
 /** Solve any puzzle: enter each guess and tap its tiles to set the colours Wordle gave you. */
 export function CustomPage() {
-  const [importing, setImporting] = useState(false)
   const guesses = customGuesses.value
   const full = guesses.length >= MAX_GUESSES
 
@@ -30,20 +27,11 @@ export function CustomPage() {
           </a>
         }
         headerEnd={
-          <>
-            <button
-              class="icon-btn"
-              onClick={() => setImporting(true)}
-              aria-label="Import screenshot"
-            >
-              <ImageIcon />
+          guesses.length > 0 && (
+            <button class="btn" onClick={clearCustomGuesses}>
+              Clear
             </button>
-            {guesses.length > 0 && (
-              <button class="btn" onClick={clearCustomGuesses}>
-                Clear
-              </button>
-            )}
-          </>
+          )
         }
         banner={
           <p class="notice">
@@ -61,11 +49,6 @@ export function CustomPage() {
         onEnter={submitCustomDraft}
         onBackspace={customBackspace}
         onTileClick={cycleCustomTile}
-      />
-      <ScreenshotDialog
-        open={importing}
-        onClose={() => setImporting(false)}
-        onImport={replaceCustomGuesses}
       />
     </>
   )
