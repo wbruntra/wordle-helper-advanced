@@ -32,6 +32,8 @@ test_db_data_audience_reports.json
 eng.traineddata
 
 wordle.sqlite3
+wordle.sqlite3-wal
+wordle.sqlite3-shm
 update-wordle-answers.log
 # ansible secrets bundles
 ansible/files/*/secrets.js
